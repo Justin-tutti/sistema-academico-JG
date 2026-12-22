@@ -9,4 +9,4 @@ Aplicación desarrollada en Python y Flask para evaluar múltiples estudiantes m
 
 ## Enlaces
 - **GitHub:** https://github.com/Justin-tutti/sistema-academico-JG
-- **Render:** https://sistema-academicondj-justin-tutti.onrender.com (actualizar si el nombre del servicio difiere)
+- **Render:** https://sistema-academicondj-justin-tutti.onrender.com
