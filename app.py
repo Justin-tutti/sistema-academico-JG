@@ -48,7 +48,7 @@ def arg_text(val):
 
 
 def arg_float(val):
-    return {"type": "float", "value": str(float(val))}
+    return {"type": "float", "value": float(val)}
 
 
 def arg_int(val):
