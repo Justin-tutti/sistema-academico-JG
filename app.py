@@ -4,12 +4,12 @@ import requests
 
 app = Flask(__name__)
 
-TURSO_URL = os.environ.get("TURSO_DATABASE_URL", "libsql://sistema-academicondj-justin-tutti.aws-sa-east-1.turso.io")
-TURSO_TOKEN = os.environ.get("TURSO_AUTH_TOKEN", "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTc5ODI2NDEsImlkIjoiMDFhMmEwMWQtMWQwMS03NWJjLWFlMmQtMTY3YmNmNzE3YThiIiwia2lkIjoiQ3cwMnhTazJHVkxSczZhNWVOa0R4d2xKc2NZS2oyR1JlWFVFb3lwZUM5ayIsInJpZCI6IjQ5ZWYzMDA1LTU2NjItNDk5Ny1iMTRkLWYxOTZhODM1OGJhMSJ9.TDoXLOu14Rh4q8Jmip3Igs67VkjeQp6ZJH9Ka1ONI39uihog1P3nNXjcCYJJznlhwnp1qaxbufaAyxF0A6INCg")
+TURSO_URL = (os.environ.get("TURSO_DATABASE_URL") or "libsql://sistema-academicondj-justin-tutti.aws-sa-east-1.turso.io").strip()
+TURSO_TOKEN = (os.environ.get("TURSO_AUTH_TOKEN") or "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTc5ODI2NDEsImlkIjoiMDFhMmEwMWQtMWQwMS03NWJjLWFlMmQtMTY3YmNmNzE3YThiIiwia2lkIjoiQ3cwMnhTazJHVkxSczZhNWVOa0R4d2xKc2NZS2oyR1JlWFVFb3lwZUM5ayIsInJpZCI6IjQ5ZWYzMDA1LTU2NjItNDk5Ny1iMTRkLWYxOTZhODM1OGJhMSJ9.TDoXLOu14Rh4q8Jmip3Igs67VkjeQp6ZJH9Ka1ONI39uihog1P3nNXjcCYJJznlhwnp1qaxbufaAyxF0A6INCg").strip()
 
 
 def _pipeline_url():
-    base = TURSO_URL.strip()
+    base = TURSO_URL
     if base.startswith("libsql://"):
         base = "https://" + base[len("libsql://"):]
     base = base.rstrip("/")
@@ -34,7 +34,8 @@ def ejecutar_sql(sql, args=None):
         "Content-Type": "application/json",
     }
     resp = requests.post(_pipeline_url(), json=payload, headers=headers, timeout=20)
-    resp.raise_for_status()
+    if not resp.ok:
+        raise RuntimeError(f"HTTP {resp.status_code}: {resp.text}")
     data = resp.json()
     first = data["results"][0]
     if first.get("type") == "error":
@@ -47,11 +48,11 @@ def arg_text(val):
 
 
 def arg_float(val):
-    return {"type": "float", "value": float(val)}
+    return {"type": "float", "value": str(float(val))}
 
 
 def arg_int(val):
-    return {"type": "integer", "value": int(val)}
+    return {"type": "integer", "value": str(int(val))}
 
 
 def init_db():
@@ -77,14 +78,11 @@ def evaluar_estudiante(nombre_apellido, medio_ciclo, fin_ciclo, asistencia, recu
     if asistencia < 75:
         return {
             "nombre": nombre_apellido,
-            "medio_ciclo": f"{medio_ciclo:.2f}",
-            "fin_ciclo": f"{fin_ciclo:.2f}",
-            "asistencia": f"{asistencia:.0f}%",
+            "estado": "Reprueba por faltas",
+            "aprobado": 0,
             "promedio_inicial": "-",
             "recuperacion": "-",
             "promedio_final": "-",
-            "estado": "Reprueba por faltas",
-            "aprobado": 0,
         }
 
     promedio = (medio_ciclo + fin_ciclo) / 2
@@ -92,14 +90,11 @@ def evaluar_estudiante(nombre_apellido, medio_ciclo, fin_ciclo, asistencia, recu
     if promedio >= 7:
         return {
             "nombre": nombre_apellido,
-            "medio_ciclo": f"{medio_ciclo:.2f}",
-            "fin_ciclo": f"{fin_ciclo:.2f}",
-            "asistencia": f"{asistencia:.0f}%",
+            "estado": "Aprueba directamente",
+            "aprobado": 1,
             "promedio_inicial": f"{promedio:.2f}",
             "recuperacion": "-",
             "promedio_final": f"{promedio:.2f}",
-            "estado": "Aprueba directamente",
-            "aprobado": 1,
         }
 
     if promedio >= 4:
@@ -109,26 +104,20 @@ def evaluar_estudiante(nombre_apellido, medio_ciclo, fin_ciclo, asistencia, recu
         estado = "Aprueba con recuperación" if aprobado else "Reprueba tras recuperación"
         return {
             "nombre": nombre_apellido,
-            "medio_ciclo": f"{medio_ciclo:.2f}",
-            "fin_ciclo": f"{fin_ciclo:.2f}",
-            "asistencia": f"{asistencia:.0f}%",
+            "estado": estado,
+            "aprobado": aprobado,
             "promedio_inicial": f"{promedio:.2f}",
             "recuperacion": f"{rec:.2f}",
             "promedio_final": f"{nuevo_promedio:.2f}",
-            "estado": estado,
-            "aprobado": aprobado,
         }
 
     return {
         "nombre": nombre_apellido,
-        "medio_ciclo": f"{medio_ciclo:.2f}",
-        "fin_ciclo": f"{fin_ciclo:.2f}",
-        "asistencia": f"{asistencia:.0f}%",
+        "estado": "Reprueba por notas",
+        "aprobado": 0,
         "promedio_inicial": f"{promedio:.2f}",
         "recuperacion": "-",
         "promedio_final": f"{promedio:.2f}",
-        "estado": "Reprueba por notas",
-        "aprobado": 0,
     }
 
 
@@ -168,15 +157,17 @@ def index():
 
     if request.method == "POST" and not error:
         nombre_apellido = request.form.get("nombre_apellido", "").strip()
-        medio_ciclo = float(request.form.get("medio_ciclo", 0))
-        fin_ciclo = float(request.form.get("fin_ciclo", 0))
-        asistencia = float(request.form.get("asistencia", 0))
-        rec_texto = request.form.get("recuperacion", "").strip()
-        recuperacion = float(rec_texto) if rec_texto != "" else None
+        try:
+            medio_ciclo = float(request.form.get("medio_ciclo", 0))
+            fin_ciclo = float(request.form.get("fin_ciclo", 0))
+            asistencia = float(request.form.get("asistencia", 0))
+            rec_texto = request.form.get("recuperacion", "").strip()
+            recuperacion = float(rec_texto) if rec_texto != "" else None
 
-        if nombre_apellido:
-            res = evaluar_estudiante(nombre_apellido, medio_ciclo, fin_ciclo, asistencia, recuperacion)
-            try:
+            if not nombre_apellido:
+                error = "Ingresa el nombre y apellido del estudiante."
+            else:
+                res = evaluar_estudiante(nombre_apellido, medio_ciclo, fin_ciclo, asistencia, recuperacion)
                 ejecutar_sql(
                     """
                     INSERT INTO estudiantes (
@@ -196,9 +187,9 @@ def index():
                         arg_int(res["aprobado"]),
                     ],
                 )
-            except Exception as exc:
-                error = f"Error al guardar en Turso: {exc}"
-        return redirect(url_for("index"))
+                return redirect(url_for("index"))
+        except Exception as exc:
+            error = f"Error al guardar en Turso: {exc}"
 
     estudiantes = []
     if not error:
